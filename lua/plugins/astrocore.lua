@@ -3,6 +3,61 @@
 -- NOTE: We highly recommend setting up the Lua Language Server (`:LspInstall lua_ls`)
 --       as this provides autocomplete and documentation while editing
 
+-- Build a command that launches a Visual Studio "Developer PowerShell".
+-- Uses vswhere to locate the install dynamically (prefers VS major version 18),
+-- so this works unchanged across machines with different paths/instance IDs.
+-- Result is cached after the first lookup.
+local _dev_pwsh_cmd
+local function dev_powershell_cmd()
+  if _dev_pwsh_cmd ~= nil then return _dev_pwsh_cmd end
+  local vswhere = os.getenv "ProgramFiles(x86)"
+    and (os.getenv "ProgramFiles(x86)" .. "\\Microsoft Visual Studio\\Installer\\vswhere.exe")
+  if not vswhere or vim.fn.filereadable(vswhere) == 0 then
+    _dev_pwsh_cmd = false
+    return false
+  end
+  -- query all installs (including BuildTools / Preview) as JSON
+  local out = vim.fn.system {
+    vswhere,
+    "-prerelease",
+    "-all",
+    "-products",
+    "*",
+    "-format",
+    "json",
+  }
+  local ok, installs = pcall(vim.json.decode, out)
+  if not ok or type(installs) ~= "table" or #installs == 0 then
+    _dev_pwsh_cmd = false
+    return false
+  end
+  -- prefer a major version 18 install, else fall back to the first one
+  local chosen = installs[1]
+  for _, inst in ipairs(installs) do
+    if type(inst.installationVersion) == "string" and inst.installationVersion:match "^18%." then
+      chosen = inst
+      break
+    end
+  end
+  local dll = chosen.installationPath .. "\\Common7\\Tools\\Microsoft.VisualStudio.DevShell.dll"
+  if vim.fn.filereadable(dll) == 0 then
+    _dev_pwsh_cmd = false
+    return false
+  end
+  -- launch pwsh, import the DevShell module, and enter the VS environment
+  _dev_pwsh_cmd = string.format(
+    "pwsh -NoExit -Command \"& { Import-Module '%s'; Enter-VsDevShell %s -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64' }\"",
+    dll,
+    chosen.instanceId
+  )
+  return _dev_pwsh_cmd
+end
+
+-- toggle a bottom terminal running Developer PowerShell (falls back to default shell)
+local function toggle_dev_terminal()
+  Snacks.terminal.toggle(dev_powershell_cmd() or nil, { win = { position = "bottom" } })
+end
+
 ---@type LazySpec
 return {
   "AstroNvim/astrocore",
@@ -107,6 +162,9 @@ return {
           desc = "Switch source/header",
         },
 
+        -- toggle a bottom Developer PowerShell terminal (Alt+t)
+        ["<A-t>"] = { toggle_dev_terminal, desc = "Toggle terminal" },
+
         -- mappings seen under group name "Buffer"
         ["<Leader>bd"] = {
           function()
@@ -123,6 +181,10 @@ return {
 
         -- setting a mapping to false will disable it
         -- ["<C-S>"] = false,
+      },
+      t = {
+        -- close the Developer PowerShell terminal from inside it with the same key
+        ["<A-t>"] = { toggle_dev_terminal, desc = "Toggle terminal" },
       },
     },
   },
