@@ -10,6 +10,15 @@ return {
   -- terminal, input box, and picker (the nicest, most Copilot-like UI).
   dependencies = { "folke/snacks.nvim" },
   config = function()
+    -- Ensure the opencode CLI is reachable even when Neovim is launched in a way
+    -- that doesn't source the shell rc (e.g. `docker exec ... nvim` in a dev
+    -- container, where opencode lives in ~/.opencode/bin but PATH isn't set up).
+    -- Harmless on systems without that directory (e.g. native Windows).
+    local opencode_bin = vim.fn.expand "~/.opencode/bin"
+    if vim.fn.isdirectory(opencode_bin) == 1 and not (vim.env.PATH or ""):find(opencode_bin, 1, true) then
+      vim.env.PATH = opencode_bin .. (package.config:sub(1, 1) == "\\" and ";" or ":") .. vim.env.PATH
+    end
+
     ---@type opencode.Opts
     vim.g.opencode_opts = {
       -- defaults are sensible; add overrides here if desired
