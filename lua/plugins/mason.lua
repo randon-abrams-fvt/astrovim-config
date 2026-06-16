@@ -1,5 +1,3 @@
-if true then return {} end -- WARN: REMOVE THIS LINE TO ACTIVATE THIS FILE
-
 -- Customize Mason
 
 ---@type LazySpec
@@ -19,6 +17,7 @@ return {
 
         -- install debuggers
         "debugpy",
+        "cpptools", -- C/C++ debugger + tools (Microsoft)
 
         -- install any other package
         "tree-sitter-cli",
